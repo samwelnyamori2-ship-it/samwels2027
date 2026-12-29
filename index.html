@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Samwels 2027</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="theme-color" content="#0f1226">
+<meta name="claude:search" content="A personal day planner with habits, to-dos and events grouped by life area. Type plans in plain words for AI sorting, tick things off each morning, and export to a calendar.">
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--ink:#14172b;--card:#fff;--mute:#646a85;--line:#e5e7f2;--acc:#5b4ee6;--bg:linear-gradient(180deg,#0f1226 0,#2a2560 170px,#eef0fb 330px,#fff 100%)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--ink:#f1f2fa;--card:#1b1f38;--mute:#a7adc8;--line:#30355a;--acc:#9a90ff;--bg:linear-gradient(180deg,#0f1226,#232747)}}
+:root[data-theme=dark]{color-scheme:dark;--ink:#f1f2fa;--card:#1b1f38;--mute:#a7adc8;--line:#30355a;--acc:#9a90ff;--bg:linear-gradient(180deg,#0f1226,#232747)}
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box;margin:0}
+body{font-family:Outfit,system-ui,sans-serif;color:var(--ink);background:var(--bg);min-height:100%;padding:20px 16px 100px}
+main{max-width:560px;margin:auto}
+header{color:#fff;margin-bottom:18px}header code{color:#7ef0c0}h1{font-size:2rem}
+section{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:16px;margin-bottom:14px}
+h2{font-size:1.05rem;margin-bottom:8px}
+.row{display:flex;gap:10px;align-items:center;padding:9px 0;border-top:1px solid var(--line)}
+.row div{flex:1;min-width:0;overflow-wrap:anywhere}small{color:var(--mute);display:block}
+.done div{text-decoration:line-through;opacity:.55}
+input,select,textarea,button{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:12px;padding:9px;max-width:100%}
+textarea,.wide{width:100%}
+input[type=checkbox]{width:22px;height:22px;accent-color:var(--acc)}
+button{cursor:pointer}.go{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600}
+.x{border:0;color:var(--mute)}
+.line{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+nav{position:fixed;left:0;right:0;bottom:0;display:flex;justify-content:center;gap:8px;background:var(--card);border-top:1px solid var(--line);padding:10px 10px calc(10px + env(safe-area-inset-bottom,0px))}
+nav button{flex:1;max-width:150px}nav .on{background:var(--acc);color:#fff}
+[hidden]{display:none!important}
+#float{position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:5}
+#float span{position:absolute;top:100%;font:600 .9rem ui-monospace,Consolas,monospace;color:#8f86ff;opacity:.35;white-space:nowrap;animation:rise linear infinite}
+@keyframes rise{to{transform:translateY(calc(-100vh - 40px))}}
+@media(prefers-reduced-motion:reduce){#float{display:none}}
+</style></head><body><main>
+<header><code>&lt;/&gt; good_morning()</code><h1>Samwels 2027</h1><p id="sum"></p></header>
+<div id="view"></div>
+<section id="add"><h2>Add something</h2>
+<div id="ai" hidden><textarea id="words" rows="3" placeholder="Type it like you'd say it: gym daily, call Mum Friday, meet client Monday 2pm"></textarea>
+<div class="line"><button class="go" id="sort">Sort it with AI</button></div><p id="msg" role="status"></p><hr></div>
+<div class="line"><input id="t" class="wide" placeholder="Or add by hand">
+<select id="k"><option value="todo">To-do</option><option value="habit">Habit</option><option value="event">Event</option></select>
+<select id="a"></select><input id="d" type="date" aria-label="Date"><input id="h" type="time" aria-label="Time">
+<button class="go" id="save">Save</button></div></section>
+<section><button id="cal">Send dated items to my calendar</button></section>
+</main><nav id="nav"></nav>
+<script>
+const AREAS=['Personal','Work','Health','Family','Learning','Money'],KEY='samwels2027v2';
+let items=[],tab='Morning',draft=[];
+try{items=JSON.parse(localStorage.getItem(KEY))||[]}catch(e){}
+const $=id=>document.getElementById(id);
+const iso=(x=new Date())=>new Date(x-x.getTimezoneOffset()*6e4).toISOString().slice(0,10);
+const el=(tag,text,cls)=>{const e=document.createElement(tag);if(text)e.textContent=text;if(cls)e.className=cls;return e};
+function keep(){try{localStorage.setItem(KEY,JSON.stringify(items))}catch(e){$('sum').textContent='Could not save on this device.'}}
+const isDone=i=>i.kind==='habit'?(i.days||[]).includes(iso()):i.done;
+function streak(i){let n=0,x=new Date();if(!isDone(i))x.setDate(x.getDate()-1);while((i.days||[]).includes(iso(x))){n++;x.setDate(x.getDate()-1)}return n}
+function row(i){
+ const r=el('div','','row'+(isDone(i)?' done':'')),c=el('input'),b=el('div',i.title),x=el('button','✕','x');
+ c.type='checkbox';c.checked=!!isDone(i);c.setAttribute('aria-label','Done: '+i.title);
+ b.append(el('small',[i.area,i.date,i.time,i.kind==='habit'?streak(i)+' day streak':''].filter(Boolean).join(' · ')));
+ c.onchange=()=>{if(i.kind==='habit'){i.days=(i.days||[]).filter(d=>d!==iso());if(c.checked)i.days.push(iso())}else i.done=c.checked;keep();draw()};
+ x.setAttribute('aria-label','Delete '+i.title);
+ x.onclick=()=>{if(x.textContent==='✕'){x.textContent='Delete?';return}items=items.filter(z=>z!==i);keep();draw()};
+ r.append(c,b,x);return r}
+function card(name,list,empty){const s=el('section');s.append(el('h2',name));list.forEach(i=>s.append(row(i)));if(!list.length)s.append(el('small',empty));$('view').append(s)}
+function draw(){
+ const today=iso(),of=k=>items.filter(i=>i.kind===k).sort((a,b)=>((a.date||'9')+a.time).localeCompare((b.date||'9')+b.time));
+ const habits=of('habit'),todos=of('todo'),events=of('event');
+ $('view').textContent='';
+ if(tab==='Morning'){
+  card('Today’s habits',habits,'No habits yet. Add one below.');
+  card('Coming up',events.filter(i=>!i.done&&(!i.date||i.date>=today)).slice(0,5),'No events ahead.');
+  card('To do',todos.filter(i=>!i.done),'All clear.');
+ }else if(tab==='Life'){
+  AREAS.forEach(a=>{const l=items.filter(i=>i.area===a);if(l.length)card(a,l,'')});
+  if(!items.length)card('Your life areas',[],'Things you add are grouped here.');
+ }else card('All events',events,'No events yet.');
+ $('sum').textContent=`${habits.filter(isDone).length}/${habits.length} habits · ${todos.filter(i=>!i.done).length} to-dos · ${events.filter(i=>i.date===today).length} events today`;
+ $('nav').textContent='';
+ ['Morning','Life','Events'].forEach(n=>{const b=el('button',n,n===tab?'on':'');b.onclick=()=>{tab=n;draw()};$('nav').append(b)})}
+function make(o){return{title:String(o.title||'').slice(0,200),kind:['todo','habit','event'].includes(o.kind)?o.kind:'todo',area:AREAS.includes(o.area)?o.area:'Personal',date:/^\d{4}-\d\d-\d\d$/.test(o.date)?o.date:'',time:/^\d\d:\d\d$/.test(o.time)?o.time:''}}
+AREAS.forEach(a=>$('a').append(el('option',a)));
+const layer=el('div');layer.id='float';layer.setAttribute('aria-hidden','true');document.body.append(layer);
+['</>','print("Hello 2027")','{ }','git push','def main():','while True:','tasks.append()','=>','# keep going','if focus:'].forEach((text,n)=>{const s=el('span',text);s.style.left=(n*37%85)+'%';s.style.animationDuration=(18+n*3%13)+'s';s.style.animationDelay=-(n*4.3)+'s';layer.append(s)});
+$('save').onclick=()=>{const i=make({title:$('t').value.trim(),kind:$('k').value,area:$('a').value,date:$('d').value,time:$('h').value});if(!i.title)return;items.push(i);keep();$('t').value=$('d').value=$('h').value='';draw()};
+$('cal').onclick=async()=>{
+ const l=items.filter(i=>i.date&&!i.done&&i.kind!=='habit');
+ if(!l.length){$('cal').textContent='Add a dated event or to-do first';return}
+ const esc=s=>s.replace(/[\\;,]/g,'\\$&').replace(/\n/g,' '),stamp=new Date().toISOString().replace(/[-:]|\.\d+/g,'');
+ const ics=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:samwels2027',...l.flatMap((i,n)=>['BEGIN:VEVENT','UID:'+stamp+n+'@samwels','DTSTAMP:'+stamp,i.time?'DTSTART:'+i.date.replace(/-/g,'')+'T'+i.time.replace(':','')+'00':'DTSTART;VALUE=DATE:'+i.date.replace(/-/g,''),'SUMMARY:'+esc(i.title),'BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:Reminder','TRIGGER:'+(i.time?'-PT1H':'-PT15H'),'END:VALARM','END:VEVENT']),'END:VCALENDAR'].join('\r\n');
+ const dl=window.claude?await claude.use('downloads'):null;
+ try{if(dl)await dl.save({filename:'samwels-2027.ics',data:ics});else{const a=el('a');a.href='data:text/calendar,'+encodeURIComponent(ics);a.download='samwels-2027.ics';a.click()}}catch(e){$('cal').textContent='Calendar file not saved. Tap to retry'}};
+if(window.claude)claude.use('sample').then(ai=>{if(!ai)return;$('ai').hidden=false;
+ $('sort').onclick=async()=>{const words=$('words').value.trim();if(!words)return;$('sort').disabled=true;$('msg').textContent='Sorting…';
+  try{const out=await ai.json(`Today is ${iso()} (${new Date().toLocaleDateString('en',{weekday:'long'})}). Turn these notes into a JSON array only. Each: {"title","kind":"todo"|"habit"|"event","area":one of ${AREAS},"date":"YYYY-MM-DD" or "","time":"HH:MM" or ""}. Repeated daily routines are habits. Notes: ${words}`);
+   draft=(Array.isArray(out)?out:[]).map(make).filter(i=>i.title);
+   const m=$('msg');m.textContent=draft.length?'Check these:':'Nothing found. Try other words.';
+   draft.forEach(i=>m.append(el('small',`${i.kind}: ${i.title} · ${i.area} ${i.date} ${i.time}`)));
+   if(draft.length){const b=el('button','Save these','go');b.onclick=()=>{items.push(...draft);draft=[];keep();m.textContent='';$('words').value='';draw()};m.append(b)}
+  }catch(e){$('msg').textContent='The AI could not sort that. Add it by hand or try again.'}
+  $('sort').disabled=false}});
+draw();
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+</script></body></html>
